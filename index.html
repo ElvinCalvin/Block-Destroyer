@@ -245,9 +245,11 @@
 
     .dragging-piece {
       position: fixed;
+      left: 0;
+      top: 0;
       pointer-events: none;
       z-index: 100;
-      transform: translate(-50%, -85%);
+      will-change: transform;
       filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55));
     }
 
@@ -361,6 +363,8 @@
     let combo = 0;
 
     let dragging = null;
+    let dragFrame = null;
+    let lastPointer = { x: 0, y: 0 };
     let previewCells = [];
 
     const boardEl = document.getElementById("board");
@@ -446,7 +450,6 @@
       return count;
     }
 
-    // Оценка полезности фигуры: сколько линий закроет и насколько плотно ляжет
     function evaluateBestPlacement(shape) {
       let bestScore = -1;
       for (let r = 0; r < BOARD_SIZE; r++) {
@@ -454,7 +457,6 @@
           if (!canPlace(shape, r, c)) continue;
           let placementScore = 10;
 
-          // Проверяем, сколько линий закроется
           const rowCounts = Array(BOARD_SIZE).fill(0);
           const colCounts = Array(BOARD_SIZE).fill(0);
           for (let br = 0; br < BOARD_SIZE; br++) {
@@ -475,7 +477,6 @@
               rowCounts[nr]++;
               colCounts[nc]++;
 
-              // Бонус за прилегание к стенам и другим блокам
               if (nr === 0 || nr === BOARD_SIZE - 1) adjScore += 2;
               if (nc === 0 || nc === BOARD_SIZE - 1) adjScore += 2;
               if (nr > 0 && board[nr - 1][nc] !== null) adjScore += 3;
@@ -508,7 +509,6 @@
         return SHAPES[Math.floor(Math.random() * SHAPES.length)];
       }
       candidates.sort((a, b) => b.score - a.score);
-      // Берём одну из лучших подходящих фигур, чтобы игра оставалась интересной
       const poolSize = Math.min(candidates.length, candidates[0].score >= 100 ? 4 : 7);
       return candidates[Math.floor(Math.random() * poolSize)].shape;
     }
@@ -523,7 +523,6 @@
 
     function spawnTray() {
       const filled = countFilledCells();
-      // Когда поле заполнено сильнее, чаще даём 2 умные фигуры
       const smartCount = filled > 28 ? 2 : 1;
       const indices = [0, 1, 2].sort(() => Math.random() - 0.5);
       const smartSlots = new Set(indices.slice(0, smartCount));
@@ -577,14 +576,33 @@
       const pieceWidth = piece.shape[0].length * step;
       const pieceHeight = piece.shape.length * step;
 
-      // Смещение вверх, чтобы палец не перекрывал фигуру
-      const offsetY = pieceHeight * 0.65 + 24;
+      const offsetY = pieceHeight * 0.45 + 14;
       const relX = clientX - pieceWidth / 2 - (boardRect.left + 8);
       const relY = clientY - offsetY - (boardRect.top + 8);
 
-      const col = Math.round(relX / step);
       const row = Math.round(relY / step);
-      return { row, col };
+      const col = Math.round(relX / step);
+
+      if (canPlace(piece.shape, row, col)) {
+        return { row, col };
+      }
+
+      let best = { row, col };
+      let minDist = Infinity;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = row + dr;
+          const nc = col + dc;
+          if (canPlace(piece.shape, nr, nc)) {
+            const dist = Math.hypot(relY / step - nr, relX / step - nc);
+            if (dist < 0.75 && dist < minDist) {
+              minDist = dist;
+              best = { row: nr, col: nc };
+            }
+          }
+        }
+      }
+      return best;
     }
 
     function clearPreview() {
@@ -696,6 +714,17 @@
       gameOverOverlay.classList.remove("hidden");
     }
 
+    function updateDragVisual() {
+      dragFrame = null;
+      if (!dragging) return;
+
+      const { x, y } = lastPointer;
+      dragging.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -85%)`;
+
+      const { row, col } = getDropPosition(x, y, dragging.piece);
+      showPreview(dragging.piece, row, col);
+    }
+
     traySlots.forEach((slot, idx) => {
       slot.addEventListener("pointerdown", (e) => {
         const piece = tray[idx];
@@ -706,10 +735,10 @@
         const cellSize = (boardRect.width - 16 - 4 * (BOARD_SIZE - 1)) / BOARD_SIZE;
         const dragEl = renderPieceDOM(piece, cellSize);
         dragEl.classList.add("dragging-piece");
-        dragEl.style.left = `${e.clientX}px`;
-        dragEl.style.top = `${e.clientY}px`;
+        dragEl.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -85%)`;
         document.body.appendChild(dragEl);
 
+        lastPointer = { x: e.clientX, y: e.clientY };
         slot.style.opacity = "0.25";
         dragging = { idx, piece, el: dragEl, slot };
       });
@@ -717,14 +746,23 @@
 
     window.addEventListener("pointermove", (e) => {
       if (!dragging) return;
-      dragging.el.style.left = `${e.clientX}px`;
-      dragging.el.style.top = `${e.clientY}px`;
-      const { row, col } = getDropPosition(e.clientX, e.clientY, dragging.piece);
-      showPreview(dragging.piece, row, col);
-    });
+      if (e.cancelable) e.preventDefault();
+
+      lastPointer.x = e.clientX;
+      lastPointer.y = e.clientY;
+
+      if (!dragFrame) {
+        dragFrame = requestAnimationFrame(updateDragVisual);
+      }
+    }, { passive: false });
 
     window.addEventListener("pointerup", (e) => {
       if (!dragging) return;
+      if (dragFrame) {
+        cancelAnimationFrame(dragFrame);
+        dragFrame = null;
+      }
+
       const { idx, piece, el, slot } = dragging;
       const { row, col } = getDropPosition(e.clientX, e.clientY, piece);
 
