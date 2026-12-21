@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Block Destroyer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    :root {
+      --bg-main: #18181b;
+      --bg-panel: #27272a;
+      --bg-cell: #1f1f23;
+      --border-color: #3f3f46;
+      --text-main: #f4f4f5;
+      --text-muted: #a1a1aa;
+      --accent: #52525b;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 420px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      position: relative;
+    }
+
+    /* Тёмно-серое меню */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(24, 24, 27, 0.92);
+      backdrop-filter: blur(6px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 50;
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .menu-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      padding: 32px 28px;
+      width: 90%;
+      max-width: 340px;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .menu-title {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+
+    .menu-subtitle {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: #3f3f46;
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .btn:hover {
+      background: #52525b;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Верхняя панель со счётом */
+    .header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 12px 18px;
+    }
+
+    .score-box {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .score-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
+    }
+
+    .score-value {
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .menu-btn {
+      background: #3f3f46;
+      border: none;
+      color: var(--text-main);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .menu-btn:hover {
+      background: #52525b;
+    }
+
+    /* Игровое поле 8x8 */
+    .board {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: var(--bg-panel);
+      border: 2px solid var(--border-color);
+      border-radius: 16px;
+      padding: 8px;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      gap: 4px;
+      position: relative;
+    }
+
+    .cell {
+      background: var(--bg-cell);
+      border-radius: 6px;
+      transition: background 0.1s, transform 0.15s, opacity 0.2s;
+    }
+
+    .cell.clearing {
+      animation: popClear 0.28s ease forwards;
+    }
+
+    @keyframes popClear {
+      0% { transform: scale(1); opacity: 1; filter: brightness(1.5); }
+      100% { transform: scale(0.3); opacity: 0; }
+    }
+
+    /* Цвета блоков: красный, синий, зелёный, жёлтый */
+    .color-red {
+      background: linear-gradient(145deg, #f87171, #dc2626);
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), 0 2px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    .color-blue {
+      background: linear-gradient(145deg, #60a5fa, #2563eb);
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), 0 2px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    .color-green {
+      background: linear-gradient(145deg, #4ade80, #16a34a);
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), 0 2px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    .color-yellow {
+      background: linear-gradient(145deg, #fde047, #ca8a04);
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.45), 0 2px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    .preview-red { background: rgba(239, 68, 68, 0.45); }
+    .preview-blue { background: rgba(59, 130, 246, 0.45); }
+    .preview-green { background: rgba(34, 197, 94, 0.45); }
+    .preview-yellow { background: rgba(234, 179, 8, 0.45); }
+
+    /* Лоток с фигурами */
+    .tray {
+      width: 100%;
+      height: 112px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      align-items: center;
+      justify-items: center;
+      padding: 8px;
+    }
+
+    .tray-slot {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: grab;
+    }
+
+    .piece-grid {
+      display: grid;
+      gap: 3px;
+      pointer-events: none;
+    }
+
+    .piece-block {
+      border-radius: 4px;
+    }
+
+    .dragging-piece {
+      position: fixed;
+      pointer-events: none;
+      z-index: 100;
+      transform: translate(-50%, -85%);
+      filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55));
+    }
+
+    .combo-toast {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 26px;
+      font-weight: 900;
+      color: #fde047;
+      text-shadow: 0 4px 12px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 40;
+    }
+
+    .combo-toast.show {
+      animation: toastUp 0.8s ease forwards;
+    }
+
+    @keyframes toastUp {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.8); }
+      25% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+      100% { opacity: 0; transform: translate(-50%, -35px) scale(1); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Главное меню -->
+  <div class="overlay" id="menuOverlay">
+    <div class="menu-card">
+      <div class="menu-title">BLOCK DESTROYER</div>
+      <div class="menu-subtitle" id="menuSubtitle">Рекорд: 0</div>
+      <button class="btn" id="startBtn">Играть</button>
+    </div>
+  </div>
+
+  <!-- Экран проигрыша -->
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="menu-card">
+      <div class="menu-title">НЕТ ХОДОВ</div>
+      <div class="menu-subtitle" id="finalScoreText">Счёт: 0</div>
+      <button class="btn" id="restartBtn">Заново</button>
+    </div>
+  </div>
+
+  <div class="combo-toast" id="comboToast"></div>
+
+  <div class="app">
+    <div class="header">
+      <div class="score-box">
+        <span class="score-label">Счёт</span>
+        <span class="score-value" id="scoreEl">0</span>
+      </div>
+      <div class="score-box" style="text-align: center;">
+        <span class="score-label">Рекорд</span>
+        <span class="score-value" id="bestEl">0</span>
+      </div>
+      <button class="menu-btn" id="openMenuBtn">Меню</button>
+    </div>
+
+    <div class="board" id="board"></div>
+
+    <div class="tray" id="tray">
+      <div class="tray-slot" data-slot="0"></div>
+      <div class="tray-slot" data-slot="1"></div>
+      <div class="tray-slot" data-slot="2"></div>
+    </div>
+  </div>
+
+  <script>
+    const BOARD_SIZE = 8;
+    const COLORS = ["red", "blue", "green", "yellow"];
+
+    const SHAPES = [
+      [[1]],
+      [[1, 1]],
+      [[1], [1]],
+      [[1, 1, 1]],
+      [[1], [1], [1]],
+      [[1, 1, 1, 1]],
+      [[1], [1], [1], [1]],
+      [[1, 1, 1, 1, 1]],
+      [[1], [1], [1], [1], [1]],
+      [[1, 1], [1, 1]],
+      [[1, 1, 1], [1, 1, 1], [1, 1, 1]],
+      [[1, 1], [1, 0]],
+      [[1, 1], [0, 1]],
+      [[1, 0], [1, 1]],
+      [[0, 1], [1, 1]],
+      [[1, 1, 1], [1, 0, 0]],
+      [[1, 1, 1], [0, 0, 1]],
+      [[1, 0, 0], [1, 1, 1]],
+      [[0, 0, 1], [1, 1, 1]],
+      [[1, 1, 1], [0, 1, 0]],
+      [[0, 1, 0], [1, 1, 1]],
+      [[1, 0], [1, 1], [1, 0]],
+      [[0, 1], [1, 1], [0, 1]],
+      [[1, 1, 0], [0, 1, 1]],
+      [[0, 1, 1], [1, 1, 0]],
+      [[1, 0], [1, 1], [0, 1]],
+      [[0, 1], [1, 1], [1, 0]]
+    ];
+
+    let board = [];
+    let tray = [null, null, null];
+    let score = 0;
+    let bestScore = parseInt(localStorage.getItem("block_destroyer_best") || "0", 10);
+    let combo = 0;
+
+    let dragging = null;
+    let previewCells = [];
+
+    const boardEl = document.getElementById("board");
+    const scoreEl = document.getElementById("scoreEl");
+    const bestEl = document.getElementById("bestEl");
+    const menuOverlay = document.getElementById("menuOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const menuSubtitle = document.getElementById("menuSubtitle");
+    const finalScoreText = document.getElementById("finalScoreText");
+    const comboToast = document.getElementById("comboToast");
+    const traySlots = document.querySelectorAll(".tray-slot");
+
+    function initBoardDOM() {
+      boardEl.innerHTML = "";
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    function getCellEl(r, c) {
+      return boardEl.children[r * BOARD_SIZE + c];
+    }
+
+    function startGame() {
+      board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+      score = 0;
+      combo = 0;
+      updateScoreUI();
+      renderBoard();
+      spawnTray();
+      menuOverlay.classList.add("hidden");
+      gameOverOverlay.classList.add("hidden");
+    }
+
+    function updateScoreUI() {
+      scoreEl.textContent = score;
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem("block_destroyer_best", bestScore);
+      }
+      bestEl.textContent = bestScore;
+      menuSubtitle.textContent = `Рекорд: ${bestScore}`;
+    }
+
+    function renderBoard() {
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const cell = getCellEl(r, c);
+          cell.className = "cell";
+          if (board[r][c]) {
+            cell.classList.add(`color-${board[r][c]}`);
+          }
+        }
+      }
+    }
+
+    function canPlace(shape, row, col) {
+      for (let r = 0; r < shape.length; r++) {
+        for (let c = 0; c < shape[0].length; c++) {
+          if (!shape[r][c]) continue;
+          const nr = row + r;
+          const nc = col + c;
+          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) return false;
+          if (board[nr][nc] !== null) return false;
+        }
+      }
+      return true;
+    }
+
+    function countFilledCells() {
+      let count = 0;
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          if (board[r][c] !== null) count++;
+        }
+      }
+      return count;
+    }
+
+    // Оценка полезности фигуры: сколько линий закроет и насколько плотно ляжет
+    function evaluateBestPlacement(shape) {
+      let bestScore = -1;
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          if (!canPlace(shape, r, c)) continue;
+          let placementScore = 10;
+
+          // Проверяем, сколько линий закроется
+          const rowCounts = Array(BOARD_SIZE).fill(0);
+          const colCounts = Array(BOARD_SIZE).fill(0);
+          for (let br = 0; br < BOARD_SIZE; br++) {
+            for (let bc = 0; bc < BOARD_SIZE; bc++) {
+              if (board[br][bc] !== null) {
+                rowCounts[br]++;
+                colCounts[bc]++;
+              }
+            }
+          }
+
+          let adjScore = 0;
+          for (let sr = 0; sr < shape.length; sr++) {
+            for (let sc = 0; sc < shape[0].length; sc++) {
+              if (!shape[sr][sc]) continue;
+              const nr = r + sr;
+              const nc = c + sc;
+              rowCounts[nr]++;
+              colCounts[nc]++;
+
+              // Бонус за прилегание к стенам и другим блокам
+              if (nr === 0 || nr === BOARD_SIZE - 1) adjScore += 2;
+              if (nc === 0 || nc === BOARD_SIZE - 1) adjScore += 2;
+              if (nr > 0 && board[nr - 1][nc] !== null) adjScore += 3;
+              if (nr < BOARD_SIZE - 1 && board[nr + 1][nc] !== null) adjScore += 3;
+              if (nc > 0 && board[nr][nc - 1] !== null) adjScore += 3;
+              if (nc < BOARD_SIZE - 1 && board[nr][nc + 1] !== null) adjScore += 3;
+            }
+          }
+
+          let linesCleared = 0;
+          for (let i = 0; i < BOARD_SIZE; i++) {
+            if (rowCounts[i] === BOARD_SIZE) linesCleared++;
+            if (colCounts[i] === BOARD_SIZE) linesCleared++;
+          }
+
+          placementScore += linesCleared * 100 + adjScore;
+          if (placementScore > bestScore) bestScore = placementScore;
+        }
+      }
+      return bestScore;
+    }
+
+    function pickSmartShape() {
+      const candidates = [];
+      for (const shape of SHAPES) {
+        const s = evaluateBestPlacement(shape);
+        if (s > 0) candidates.push({ shape, score: s });
+      }
+      if (candidates.length === 0) {
+        return SHAPES[Math.floor(Math.random() * SHAPES.length)];
+      }
+      candidates.sort((a, b) => b.score - a.score);
+      // Берём одну из лучших подходящих фигур, чтобы игра оставалась интересной
+      const poolSize = Math.min(candidates.length, candidates[0].score >= 100 ? 4 : 7);
+      return candidates[Math.floor(Math.random() * poolSize)].shape;
+    }
+
+    function randomPiece(smart = false) {
+      const shape = smart
+        ? pickSmartShape()
+        : SHAPES[Math.floor(Math.random() * SHAPES.length)];
+      const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+      return { shape, color };
+    }
+
+    function spawnTray() {
+      const filled = countFilledCells();
+      // Когда поле заполнено сильнее, чаще даём 2 умные фигуры
+      const smartCount = filled > 28 ? 2 : 1;
+      const indices = [0, 1, 2].sort(() => Math.random() - 0.5);
+      const smartSlots = new Set(indices.slice(0, smartCount));
+
+      for (let i = 0; i < 3; i++) {
+        tray[i] = randomPiece(smartSlots.has(i));
+      }
+      renderTray();
+      checkGameOver();
+    }
+
+    function renderPieceDOM(piece, blockSize) {
+      const el = document.createElement("div");
+      el.className = "piece-grid";
+      el.style.gridTemplateColumns = `repeat(${piece.shape[0].length}, ${blockSize}px)`;
+      el.style.gridTemplateRows = `repeat(${piece.shape.length}, ${blockSize}px)`;
+
+      for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[0].length; c++) {
+          const b = document.createElement("div");
+          b.className = "piece-block";
+          b.style.width = `${blockSize}px`;
+          b.style.height = `${blockSize}px`;
+          if (piece.shape[r][c]) {
+            b.classList.add(`color-${piece.color}`);
+          } else {
+            b.style.visibility = "hidden";
+          }
+          el.appendChild(b);
+        }
+      }
+      return el;
+    }
+
+    function renderTray() {
+      traySlots.forEach((slot, idx) => {
+        slot.innerHTML = "";
+        if (!tray[idx]) return;
+        const piece = tray[idx];
+        const maxDim = Math.max(piece.shape.length, piece.shape[0].length);
+        const blockSize = maxDim >= 4 ? 16 : maxDim === 3 ? 20 : 24;
+        slot.appendChild(renderPieceDOM(piece, blockSize));
+      });
+    }
+
+    function getDropPosition(clientX, clientY, piece) {
+      const boardRect = boardEl.getBoundingClientRect();
+      const cellSize = (boardRect.width - 16 - 4 * (BOARD_SIZE - 1)) / BOARD_SIZE;
+      const step = cellSize + 4;
+
+      const pieceWidth = piece.shape[0].length * step;
+      const pieceHeight = piece.shape.length * step;
+
+      // Смещение вверх, чтобы палец не перекрывал фигуру
+      const offsetY = pieceHeight * 0.65 + 24;
+      const relX = clientX - pieceWidth / 2 - (boardRect.left + 8);
+      const relY = clientY - offsetY - (boardRect.top + 8);
+
+      const col = Math.round(relX / step);
+      const row = Math.round(relY / step);
+      return { row, col };
+    }
+
+    function clearPreview() {
+      previewCells.forEach(({ r, c, cls }) => {
+        const cell = getCellEl(r, c);
+        if (cell) cell.classList.remove(cls);
+      });
+      previewCells = [];
+    }
+
+    function showPreview(piece, row, col) {
+      clearPreview();
+      if (!canPlace(piece.shape, row, col)) return;
+      const cls = `preview-${piece.color}`;
+      for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[0].length; c++) {
+          if (!piece.shape[r][c]) continue;
+          const nr = row + r;
+          const nc = col + c;
+          getCellEl(nr, nc).classList.add(cls);
+          previewCells.push({ r: nr, c: nc, cls });
+        }
+      }
+    }
+
+    function placePiece(piece, row, col) {
+      let blocksPlaced = 0;
+      for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[0].length; c++) {
+          if (!piece.shape[r][c]) continue;
+          board[row + r][col + c] = piece.color;
+          blocksPlaced++;
+        }
+      }
+      score += blocksPlaced;
+      checkAndClearLines();
+      updateScoreUI();
+    }
+
+    function showToast(text) {
+      comboToast.textContent = text;
+      comboToast.classList.remove("show");
+      void comboToast.offsetWidth;
+      comboToast.classList.add("show");
+    }
+
+    function checkAndClearLines() {
+      const fullRows = [];
+      const fullCols = [];
+
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        if (board[r].every(cell => cell !== null)) fullRows.push(r);
+      }
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        let full = true;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          if (board[r][c] === null) {
+            full = false;
+            break;
+          }
+        }
+        if (full) fullCols.push(c);
+      }
+
+      const clearedCount = fullRows.length + fullCols.length;
+      if (clearedCount === 0) {
+        combo = 0;
+        renderBoard();
+        return;
+      }
+
+      combo++;
+      const gained = clearedCount * 10 * clearedCount + (combo > 1 ? combo * 15 : 0);
+      score += gained;
+      showToast(combo > 1 ? `КОМБО x${combo}! +${gained}` : `+${gained}`);
+
+      const toClear = new Set();
+      fullRows.forEach(r => {
+        for (let c = 0; c < BOARD_SIZE; c++) toClear.add(`${r},${c}`);
+      });
+      fullCols.forEach(c => {
+        for (let r = 0; r < BOARD_SIZE; r++) toClear.add(`${r},${c}`);
+      });
+
+      renderBoard();
+      toClear.forEach(key => {
+        const [r, c] = key.split(",").map(Number);
+        getCellEl(r, c).classList.add("clearing");
+        board[r][c] = null;
+      });
+
+      setTimeout(() => {
+        renderBoard();
+        checkGameOver();
+      }, 280);
+    }
+
+    function checkGameOver() {
+      const remaining = tray.filter(Boolean);
+      if (remaining.length === 0) return;
+      for (const piece of remaining) {
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (canPlace(piece.shape, r, c)) return;
+          }
+        }
+      }
+      finalScoreText.textContent = `Счёт: ${score}  |  Рекорд: ${bestScore}`;
+      gameOverOverlay.classList.remove("hidden");
+    }
+
+    traySlots.forEach((slot, idx) => {
+      slot.addEventListener("pointerdown", (e) => {
+        const piece = tray[idx];
+        if (!piece) return;
+        e.preventDefault();
+
+        const boardRect = boardEl.getBoundingClientRect();
+        const cellSize = (boardRect.width - 16 - 4 * (BOARD_SIZE - 1)) / BOARD_SIZE;
+        const dragEl = renderPieceDOM(piece, cellSize);
+        dragEl.classList.add("dragging-piece");
+        dragEl.style.left = `${e.clientX}px`;
+        dragEl.style.top = `${e.clientY}px`;
+        document.body.appendChild(dragEl);
+
+        slot.style.opacity = "0.25";
+        dragging = { idx, piece, el: dragEl, slot };
+      });
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      dragging.el.style.left = `${e.clientX}px`;
+      dragging.el.style.top = `${e.clientY}px`;
+      const { row, col } = getDropPosition(e.clientX, e.clientY, dragging.piece);
+      showPreview(dragging.piece, row, col);
+    });
+
+    window.addEventListener("pointerup", (e) => {
+      if (!dragging) return;
+      const { idx, piece, el, slot } = dragging;
+      const { row, col } = getDropPosition(e.clientX, e.clientY, piece);
+
+      clearPreview();
+      el.remove();
+      slot.style.opacity = "1";
+      dragging = null;
+
+      if (canPlace(piece.shape, row, col)) {
+        tray[idx] = null;
+        placePiece(piece, row, col);
+        renderTray();
+        if (tray.every(p => p === null)) {
+          setTimeout(spawnTray, 150);
+        } else {
+          checkGameOver();
+        }
+      }
+    });
+
+    document.getElementById("startBtn").addEventListener("click", startGame);
+    document.getElementById("restartBtn").addEventListener("click", startGame);
+    document.getElementById("openMenuBtn").addEventListener("click", () => {
+      menuOverlay.classList.remove("hidden");
+    });
+
+    initBoardDOM();
+    updateScoreUI();
+  </script>
+</body>
+</html>
