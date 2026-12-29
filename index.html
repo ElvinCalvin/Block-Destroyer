@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -432,7 +431,6 @@
         if (audioCtx.state === "suspended") {
           audioCtx.resume().catch(() => {});
         }
-        // Короткий пустой буфер для разблокировки звука в iOS/Android WebView
         if (!audioUnlocked) {
           const buf = audioCtx.createBuffer(1, 1, 22050);
           const src = audioCtx.createBufferSource();
@@ -531,7 +529,6 @@
       vibrate([60, 40, 80]);
     }
 
-    // Разблокируем звук на любом первом касании/клике по странице
     ["pointerdown", "touchstart", "click"].forEach(ev => {
       window.addEventListener(ev, unlockAudio, { passive: true });
     });
@@ -782,22 +779,27 @@
 
     function getDropPosition(clientX, clientY, piece, isTouch) {
       const { rect, pad, step } = getBoardMetrics();
-      const pieceWidth = piece.shape[0].length * step;
       const offsetY = getDragOffsetY(piece, isTouch);
 
-      const relX = clientX - pieceWidth / 2 - (rect.left + pad);
-      const relY = clientY - offsetY - (rect.top + pad);
+      const pieceCenterX = clientX;
+      const pieceCenterY = clientY - offsetY;
 
-      const exactRow = relY / step;
-      const exactCol = relX / step;
+      const pieceWidth = piece.shape[0].length * step;
+      const pieceHeight = piece.shape.length * step;
+
+      const left = pieceCenterX - pieceWidth / 2 - (rect.left + pad);
+      const top = pieceCenterY - pieceHeight / 2 - (rect.top + pad);
+
+      const exactCol = left / step;
+      const exactRow = top / step;
       const row = Math.round(exactRow);
       const col = Math.round(exactCol);
 
       if (canPlace(piece.shape, row, col)) {
-        return { row, col };
+        return { row, col, valid: true };
       }
 
-      let best = { row, col };
+      let best = { row, col, valid: false };
       let minDist = Infinity;
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
@@ -805,9 +807,9 @@
           const nc = col + dc;
           if (canPlace(piece.shape, nr, nc)) {
             const dist = Math.hypot(exactRow - nr, exactCol - nc);
-            if (dist < 0.95 && dist < minDist) {
+            if (dist < 1.05 && dist < minDist) {
               minDist = dist;
-              best = { row: nr, col: nc };
+              best = { row: nr, col: nc, valid: true };
             }
           }
         }
@@ -1019,13 +1021,18 @@
       gameOverOverlay.classList.remove("hidden");
     }
 
-    // === Перетаскивание ===
+    // === Перетаскивание с захватом указателя на слоте ===
     function cancelActiveDrag() {
       if (dragFrame) {
         cancelAnimationFrame(dragFrame);
         dragFrame = null;
       }
       if (!dragging) return;
+      try {
+        if (dragging.slot.hasPointerCapture && dragging.slot.hasPointerCapture(dragging.pointerId)) {
+          dragging.slot.releasePointerCapture(dragging.pointerId);
+        }
+      } catch (_) {}
       clearPreview();
       dragging.el.remove();
       dragging.slot.style.opacity = "1";
@@ -1038,24 +1045,17 @@
       dragging.el.style.transform = `translate3d(${x}px, ${y - offsetY}px, 0) translate(-50%, -50%)`;
     }
 
-    function updateDragVisual() {
-      dragFrame = null;
-      if (!dragging) return;
-
-      const { x, y } = lastPointer;
-      positionDragElement(x, y);
-
-      const { row, col } = getDropPosition(x, y, dragging.piece, dragging.isTouch);
-      showPreview(dragging.piece, row, col);
-    }
-
     traySlots.forEach((slot, idx) => {
       slot.addEventListener("pointerdown", (e) => {
-        if (dragging) return;
+        if (dragging || isClearing) return;
         const piece = tray[idx];
         if (!piece) return;
         e.preventDefault();
         unlockAudio();
+
+        try {
+          slot.setPointerCapture(e.pointerId);
+        } catch (_) {}
 
         const { cellSize } = getBoardMetrics();
         const isTouch = e.pointerType === "touch";
@@ -1065,60 +1065,66 @@
 
         lastPointer = { x: e.clientX, y: e.clientY };
         slot.style.opacity = "0.22";
+
+        const drop = getDropPosition(e.clientX, e.clientY, piece, isTouch);
         dragging = {
           idx,
           piece,
           el: dragEl,
           slot,
           pointerId: e.pointerId,
-          isTouch
+          isTouch,
+          lastDrop: drop
         };
 
         positionDragElement(e.clientX, e.clientY);
-        const { row, col } = getDropPosition(e.clientX, e.clientY, piece, isTouch);
-        showPreview(piece, row, col);
+        showPreview(piece, drop.row, drop.col);
       });
-    });
 
-    window.addEventListener("pointermove", (e) => {
-      if (!dragging || e.pointerId !== dragging.pointerId) return;
-      if (e.cancelable) e.preventDefault();
+      slot.addEventListener("pointermove", (e) => {
+        if (!dragging || dragging.slot !== slot || e.pointerId !== dragging.pointerId) return;
+        if (e.cancelable) e.preventDefault();
 
-      lastPointer.x = e.clientX;
-      lastPointer.y = e.clientY;
+        lastPointer = { x: e.clientX, y: e.clientY };
+        if (!dragFrame) {
+          dragFrame = requestAnimationFrame(() => {
+            dragFrame = null;
+            if (!dragging) return;
+            const { x, y } = lastPointer;
+            positionDragElement(x, y);
+            const drop = getDropPosition(x, y, dragging.piece, dragging.isTouch);
+            dragging.lastDrop = drop;
+            showPreview(dragging.piece, drop.row, drop.col);
+          });
+        }
+      }, { passive: false });
 
-      if (!dragFrame) {
-        dragFrame = requestAnimationFrame(updateDragVisual);
-      }
-    }, { passive: false });
+      const finishSlotDrag = (e) => {
+        if (!dragging || dragging.slot !== slot || e.pointerId !== dragging.pointerId) return;
 
-    window.addEventListener("pointerup", (e) => {
-      if (!dragging || e.pointerId !== dragging.pointerId) return;
+        const { idx, piece, isTouch, lastDrop } = dragging;
+        const drop = getDropPosition(e.clientX, e.clientY, piece, isTouch);
+        const target = drop.valid ? drop : lastDrop;
 
-      const { idx, piece, isTouch } = dragging;
-      const { row, col } = getDropPosition(e.clientX, e.clientY, piece, isTouch);
+        cancelActiveDrag();
 
-      cancelActiveDrag();
+        if (target && target.valid && canPlace(piece.shape, target.row, target.col)) {
+          tray[idx] = null;
+          placePiece(piece, target.row, target.col);
+          renderTray();
 
-      if (canPlace(piece.shape, row, col)) {
-        tray[idx] = null;
-        placePiece(piece, row, col);
-        renderTray();
-
-        if (!isClearing) {
-          if (tray.every(p => p === null)) {
-            setTimeout(spawnTray, 140);
-          } else {
-            checkGameOver();
+          if (!isClearing) {
+            if (tray.every(p => p === null)) {
+              setTimeout(spawnTray, 140);
+            } else {
+              checkGameOver();
+            }
           }
         }
-      }
-    });
+      };
 
-    window.addEventListener("pointercancel", (e) => {
-      if (dragging && e.pointerId === dragging.pointerId) {
-        cancelActiveDrag();
-      }
+      slot.addEventListener("pointerup", finishSlotDrag);
+      slot.addEventListener("pointercancel", cancelActiveDrag);
     });
 
     window.addEventListener("blur", cancelActiveDrag);
