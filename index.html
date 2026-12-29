@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Block Destroyer</title>
+  <title>Block Destroyer — Новогодняя Сказка</title>
   <style>
     * {
       box-sizing: border-box;
@@ -16,24 +16,58 @@
     }
 
     :root {
-      --bg-main: #18181b;
-      --bg-panel: #27272a;
-      --bg-cell: #1f1f23;
-      --border-color: #3f3f46;
-      --text-main: #f4f4f5;
-      --text-muted: #a1a1aa;
-      --accent: #52525b;
+      --bg-main: #1b2838;
+      --bg-panel: #5c3a21;
+      --bg-panel-dark: #3d2414;
+      --bg-cell: #1c283e;
+      --border-wood: #8b5a2b;
+      --border-snow: #e0f2fe;
+      --text-main: #fff8e7;
+      --text-muted: #e6d5b8;
+      --accent-gold: #fbbf24;
     }
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: var(--bg-main);
+      background:
+        /* Деревянная оконная рама по краям */
+        linear-gradient(90deg, #4a2e19 0%, #6b4226 14px, transparent 14px, transparent calc(100% - 14px), #6b4226 calc(100% - 14px), #4a2e19 100%),
+        linear-gradient(180deg, #4a2e19 0%, #6b4226 10px, transparent 10px, transparent calc(100% - 18px), #6b4226 calc(100% - 18px), #4a2e19 100%),
+        /* Зимнее ночное небо за окном */
+        radial-gradient(circle at 50% 15%, rgba(125, 211, 252, 0.22), transparent 55%),
+        linear-gradient(180deg, #101b2e 0%, #1d324f 55%, #16243a 100%);
       color: var(--text-main);
       min-height: 100dvh;
       display: flex;
       justify-content: center;
       align-items: center;
       overflow: hidden;
+    }
+
+    /* Слой падающего снега */
+    .snow-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+
+    .snowflake {
+      position: fixed;
+      top: -12px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 0 6px rgba(224, 242, 254, 0.9);
+      pointer-events: none;
+      animation: snowFall var(--fall-dur) linear infinite;
+    }
+
+    @keyframes snowFall {
+      0% { transform: translate3d(0, -12px, 0); opacity: 0; }
+      12% { opacity: var(--flake-opacity, 0.85); }
+      88% { opacity: var(--flake-opacity, 0.85); }
+      100% { transform: translate3d(var(--drift, 24px), 105dvh, 0); opacity: 0; }
     }
 
     .app {
@@ -45,13 +79,14 @@
       align-items: center;
       gap: 14px;
       position: relative;
+      z-index: 10;
     }
 
-    /* Тёмно-серое меню */
+    /* Уютное деревянное меню */
     .overlay {
       position: fixed;
       inset: 0;
-      background: rgba(24, 24, 27, 0.92);
+      background: rgba(13, 21, 36, 0.88);
       backdrop-filter: blur(8px);
       display: flex;
       justify-content: center;
@@ -66,22 +101,50 @@
     }
 
     .menu-card {
-      background: var(--bg-panel);
-      border: 1px solid var(--border-color);
-      border-radius: 20px;
-      padding: 32px 28px;
+      background: linear-gradient(170deg, #6b4226 0%, #462a16 100%);
+      border: 3px solid #9c6638;
+      border-radius: 22px;
+      padding: 34px 28px 28px;
       width: 90%;
       max-width: 340px;
       text-align: center;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 22px 45px rgba(0, 0, 0, 0.65), inset 0 2px 0 rgba(255, 232, 195, 0.25);
+      position: relative;
+    }
+
+    /* Снежная шапка на карточке меню */
+    .menu-card::before {
+      content: "";
+      position: absolute;
+      top: -6px;
+      left: 18px;
+      right: 18px;
+      height: 12px;
+      background: linear-gradient(180deg, #ffffff, #dbeafe);
+      border-radius: 12px 12px 8px 8px;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    .menu-badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: #fde047;
+      background: rgba(251, 191, 36, 0.16);
+      border: 1px solid rgba(253, 224, 71, 0.45);
+      border-radius: 999px;
+      padding: 4px 12px;
+      margin-bottom: 10px;
     }
 
     .menu-title {
-      font-size: 28px;
+      font-size: 27px;
       font-weight: 800;
-      letter-spacing: 1px;
+      letter-spacing: 0.8px;
       margin-bottom: 8px;
-      color: #ffffff;
+      color: #fff8e7;
+      text-shadow: 0 3px 6px rgba(0, 0, 0, 0.55);
     }
 
     .menu-subtitle {
@@ -93,30 +156,60 @@
     .btn {
       width: 100%;
       padding: 14px;
-      border: none;
-      border-radius: 12px;
-      background: #3f3f46;
-      color: #ffffff;
+      border: 2px solid #fde047;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #c81e1e, #881337);
+      color: #fff8e7;
       font-size: 16px;
       font-weight: 700;
       cursor: pointer;
-      transition: background 0.15s, transform 0.1s;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+      transition: filter 0.15s, transform 0.1s;
     }
 
-    .btn:hover { background: #52525b; }
+    .btn:hover { filter: brightness(1.1); }
     .btn:active { transform: scale(0.97); }
 
-    /* Верхняя панель со счётом */
+    /* Верхняя деревянная панель с гирляндой */
     .header {
       width: 100%;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: var(--bg-panel);
-      border: 1px solid var(--border-color);
+      background: linear-gradient(180deg, #6b4226, #4a2d18);
+      border: 2px solid #9c6638;
       border-radius: 16px;
-      padding: 10px 14px;
+      padding: 14px 14px 10px;
       gap: 8px;
+      position: relative;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 228, 181, 0.25);
+    }
+
+    .garland {
+      position: absolute;
+      top: -5px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .bulb {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      animation: bulbBlink 1.9s ease-in-out infinite;
+    }
+
+    .bulb:nth-child(4n+1) { background: #fde047; box-shadow: 0 0 10px #f59e0b; animation-delay: 0s; }
+    .bulb:nth-child(4n+2) { background: #fb7185; box-shadow: 0 0 10px #e11d48; animation-delay: 0.45s; }
+    .bulb:nth-child(4n+3) { background: #4ade80; box-shadow: 0 0 10px #16a34a; animation-delay: 0.9s; }
+    .bulb:nth-child(4n)   { background: #fef08a; box-shadow: 0 0 10px #eab308; animation-delay: 1.35s; }
+
+    @keyframes bulbBlink {
+      0%, 100% { opacity: 0.5; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.15); }
     }
 
     .score-box {
@@ -134,6 +227,8 @@
     .score-value {
       font-size: 22px;
       font-weight: 800;
+      color: #fff8e7;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
       transition: transform 0.15s ease;
     }
 
@@ -148,34 +243,64 @@
     }
 
     .menu-btn {
-      background: #3f3f46;
-      border: none;
-      color: var(--text-main);
+      background: linear-gradient(180deg, #8b5a2b, #5c3a21);
+      border: 1px solid #d4a373;
+      color: #fff8e7;
       padding: 8px 12px;
       border-radius: 10px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s, transform 0.1s;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
+      transition: filter 0.15s, transform 0.1s;
     }
 
-    .menu-btn:hover { background: #52525b; }
+    .menu-btn:hover { filter: brightness(1.1); }
     .menu-btn:active { transform: scale(0.95); }
 
-    /* Игровое поле 8x8 */
+    /* Игровое поле 8x8 в деревянной рамке со снегом */
     .board {
       width: 100%;
       aspect-ratio: 1 / 1;
-      background: var(--bg-panel);
-      border: 2px solid var(--border-color);
-      border-radius: 16px;
+      background: #1a263b;
+      border: 6px solid #7c4d2b;
+      outline: 2px solid #4a2d18;
+      border-radius: 18px;
       padding: 8px;
       display: grid;
       grid-template-columns: repeat(8, 1fr);
       grid-template-rows: repeat(8, 1fr);
       gap: 4px;
       position: relative;
+      box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(10, 18, 30, 0.85);
       transition: transform 0.15s ease;
+    }
+
+    /* Снежные сугробы сверху рамки поля */
+    .board::before {
+      content: "";
+      position: absolute;
+      top: -9px;
+      left: 14px;
+      width: 72px;
+      height: 11px;
+      background: linear-gradient(180deg, #ffffff, #dbeafe);
+      border-radius: 10px 10px 6px 6px;
+      pointer-events: none;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+    }
+
+    .board::after {
+      content: "";
+      position: absolute;
+      top: -8px;
+      right: 16px;
+      width: 58px;
+      height: 10px;
+      background: linear-gradient(180deg, #ffffff, #dbeafe);
+      border-radius: 10px 10px 6px 6px;
+      pointer-events: none;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
     }
 
     .board.shake {
@@ -190,7 +315,13 @@
 
     .cell {
       background: var(--bg-cell);
+      border: 1px solid rgba(148, 163, 184, 0.14);
       border-radius: 6px;
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
       transition: background 0.08s ease, transform 0.12s ease, opacity 0.2s ease, box-shadow 0.12s ease;
     }
 
@@ -210,53 +341,93 @@
 
     @keyframes popClear {
       0% { transform: scale(1); opacity: 1; filter: brightness(1.7); }
-      45% { transform: scale(1.12); opacity: 0.9; filter: brightness(2); }
+      45% { transform: scale(1.14); opacity: 0.95; filter: brightness(2.2); }
       100% { transform: scale(0.2); opacity: 0; }
     }
 
     .cell.line-highlight {
       filter: brightness(1.35);
-      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.75), 0 0 10px rgba(255, 255, 255, 0.25);
+      box-shadow: inset 0 0 0 2px rgba(253, 224, 71, 0.9), 0 0 14px rgba(251, 191, 36, 0.55);
     }
 
-    /* Цвета блоков: красный, синий, зелёный, жёлтый */
+    /* === Стилизованные блоки «Новогодняя Сказка» === */
+
+    /* Красный: леденцово-рубиновый со снежинкой */
     .color-red {
-      background: linear-gradient(145deg, #f87171, #dc2626);
-      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), 0 2px 4px rgba(0, 0, 0, 0.4);
+      background: linear-gradient(145deg, #f43f5e, #b91c1c);
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.45), 0 2px 5px rgba(0, 0, 0, 0.45);
+      position: relative;
+    }
+    .color-red::after {
+      content: "❄";
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 13px;
+      color: rgba(255, 241, 242, 0.72);
+      pointer-events: none;
     }
 
+    /* Синий: гранёный ледяной кристалл */
     .color-blue {
-      background: linear-gradient(145deg, #60a5fa, #2563eb);
-      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), 0 2px 4px rgba(0, 0, 0, 0.4);
+      background: linear-gradient(135deg, #bae6fd 0%, #38bdf8 45%, #0284c7 100%);
+      box-shadow: inset 0 0 0 2px rgba(224, 242, 254, 0.55), 0 2px 5px rgba(0, 0, 0, 0.4);
+      position: relative;
+    }
+    .color-blue::after {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      transform: rotate(45deg) scale(0.75);
+      pointer-events: none;
     }
 
+    /* Зелёный: с мини-ёлочкой */
     .color-green {
-      background: linear-gradient(145deg, #4ade80, #16a34a);
-      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), 0 2px 4px rgba(0, 0, 0, 0.4);
+      background: linear-gradient(145deg, #4ade80, #15803d);
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), 0 2px 5px rgba(0, 0, 0, 0.45);
+      position: relative;
+    }
+    .color-green::after {
+      content: "🎄";
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 13px;
+      filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+      pointer-events: none;
     }
 
+    /* Жёлтый: имбирный пряник с сахарной глазурью сверху */
     .color-yellow {
-      background: linear-gradient(145deg, #fde047, #ca8a04);
-      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.45), 0 2px 4px rgba(0, 0, 0, 0.4);
+      background: linear-gradient(165deg, #f59e0b 0%, #b45309 100%);
+      box-shadow: inset 0 5px 0 rgba(255, 251, 235, 0.92), inset 0 -2px 3px rgba(120, 53, 15, 0.5), 0 2px 5px rgba(0, 0, 0, 0.45);
     }
 
-    .preview-red { background: rgba(239, 68, 68, 0.45); }
-    .preview-blue { background: rgba(59, 130, 246, 0.45); }
+    .preview-red { background: rgba(244, 63, 94, 0.45); }
+    .preview-blue { background: rgba(56, 189, 248, 0.45); }
     .preview-green { background: rgba(34, 197, 94, 0.45); }
-    .preview-yellow { background: rgba(234, 179, 8, 0.45); }
+    .preview-yellow { background: rgba(245, 158, 11, 0.45); }
 
-    /* Лоток с фигурами */
+    /* Деревянный лоток с фигурами */
     .tray {
       width: 100%;
       height: 118px;
-      background: var(--bg-panel);
-      border: 1px solid var(--border-color);
+      background: linear-gradient(180deg, #5c3a21, #3d2414);
+      border: 3px solid #8b5a2b;
       border-radius: 16px;
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       align-items: center;
       justify-items: center;
       padding: 6px;
+      position: relative;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), inset 0 3px 10px rgba(0, 0, 0, 0.45);
     }
 
     .tray-slot {
@@ -278,6 +449,10 @@
     }
 
     .piece-block { border-radius: 4px; }
+    .piece-block.color-red::after,
+    .piece-block.color-green::after {
+      font-size: 9px;
+    }
 
     .dragging-piece {
       position: fixed;
@@ -286,7 +461,7 @@
       pointer-events: none;
       z-index: 100;
       will-change: transform;
-      filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.6));
+      filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.65));
     }
 
     .particle {
@@ -309,10 +484,10 @@
       top: 16%;
       left: 50%;
       transform: translateX(-50%);
-      font-size: 26px;
+      font-size: 25px;
       font-weight: 900;
       color: #fde047;
-      text-shadow: 0 4px 14px rgba(0, 0, 0, 0.85);
+      text-shadow: 0 4px 14px rgba(0, 0, 0, 0.85), 0 0 18px rgba(251, 191, 36, 0.7);
       pointer-events: none;
       opacity: 0;
       z-index: 60;
@@ -332,9 +507,12 @@
 </head>
 <body>
 
+  <div class="snow-layer" id="snowLayer"></div>
+
   <!-- Главное меню -->
   <div class="overlay" id="menuOverlay">
     <div class="menu-card">
+      <div class="menu-badge">Новогодняя Сказка</div>
       <div class="menu-title">BLOCK DESTROYER</div>
       <div class="menu-subtitle" id="menuSubtitle">Рекорд: 0</div>
       <button class="btn" id="startBtn">Играть</button>
@@ -344,6 +522,7 @@
   <!-- Экран проигрыша -->
   <div class="overlay hidden" id="gameOverOverlay">
     <div class="menu-card">
+      <div class="menu-badge">Новогодняя Сказка</div>
       <div class="menu-title">НЕТ ХОДОВ</div>
       <div class="menu-subtitle" id="finalScoreText">Счёт: 0</div>
       <button class="btn" id="restartBtn">Заново</button>
@@ -354,6 +533,10 @@
 
   <div class="app">
     <div class="header">
+      <div class="garland" aria-hidden="true">
+        <span class="bulb"></span><span class="bulb"></span><span class="bulb"></span><span class="bulb"></span>
+        <span class="bulb"></span><span class="bulb"></span><span class="bulb"></span><span class="bulb"></span>
+      </div>
       <div class="score-box">
         <span class="score-label">Счёт</span>
         <span class="score-value" id="scoreEl">0</span>
@@ -381,10 +564,10 @@
     const BOARD_SIZE = 8;
     const COLORS = ["red", "blue", "green", "yellow"];
     const PARTICLE_COLORS = {
-      red: "#ef4444",
-      blue: "#3b82f6",
-      green: "#22c55e",
-      yellow: "#eab308"
+      red: "#f43f5e",
+      blue: "#7dd3fc",
+      green: "#4ade80",
+      yellow: "#fde047"
     };
 
     const SHAPES = [
@@ -416,6 +599,25 @@
       [[1, 0], [1, 1], [0, 1]],
       [[0, 1], [1, 1], [1, 0]]
     ];
+
+    function initSnow() {
+      const layer = document.getElementById("snowLayer");
+      const count = 26;
+      for (let i = 0; i < count; i++) {
+        const flake = document.createElement("div");
+        flake.className = "snowflake";
+        const size = 2.5 + Math.random() * 4.5;
+        const dur = 7 + Math.random() * 9;
+        flake.style.width = `${size}px`;
+        flake.style.height = `${size}px`;
+        flake.style.left = `${Math.random() * 100}%`;
+        flake.style.setProperty("--fall-dur", `${dur}s`);
+        flake.style.setProperty("--drift", `${(Math.random() - 0.5) * 90}px`);
+        flake.style.setProperty("--flake-opacity", `${0.35 + Math.random() * 0.6}`);
+        flake.style.animationDelay = `${-Math.random() * dur}s`;
+        layer.appendChild(flake);
+      }
+    }
 
     // === Звуковой движок (Web Audio API + AudioBuffer + unlock) ===
     let audioCtx = null;
@@ -982,7 +1184,7 @@
       score += gained;
 
       playClearSound(clearedCount, combo);
-      showToast(combo > 1 ? `КОМБО x${combo}! +${gained}` : `+${gained}`);
+      showToast(combo > 1 ? `❄️ КОМБО x${combo}! +${gained}` : `🎄 +${gained}`);
 
       boardEl.classList.remove("shake");
       void boardEl.offsetWidth;
@@ -1163,6 +1365,7 @@
       menuOverlay.classList.remove("hidden");
     });
 
+    initSnow();
     initBoardDOM();
     updateSoundBtn();
     updateScoreUI();
