@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -214,7 +215,6 @@
       100% { transform: scale(0.2); opacity: 0; }
     }
 
-    /* Подсветка линии, которая скоро очистится */
     .cell.line-highlight {
       filter: brightness(1.35);
       box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.75), 0 0 10px rgba(255, 255, 255, 0.25);
@@ -270,9 +270,7 @@
       transition: opacity 0.15s ease, transform 0.15s ease;
     }
 
-    .tray-slot:active {
-      cursor: grabbing;
-    }
+    .tray-slot:active { cursor: grabbing; }
 
     .piece-grid {
       display: grid;
@@ -280,9 +278,7 @@
       pointer-events: none;
     }
 
-    .piece-block {
-      border-radius: 4px;
-    }
+    .piece-block { border-radius: 4px; }
 
     .dragging-piece {
       position: fixed;
@@ -294,7 +290,6 @@
       filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.6));
     }
 
-    /* Частицы при взрыве */
     .particle {
       position: fixed;
       width: 7px;
@@ -423,84 +418,123 @@
       [[0, 1], [1, 1], [1, 0]]
     ];
 
-    // === Звуковой движок (Web Audio API) ===
+    // === Звуковой движок (Web Audio API + unlock + haptic fallback) ===
     let audioCtx = null;
+    let audioUnlocked = false;
     let soundEnabled = localStorage.getItem("block_destroyer_sound") !== "0";
 
-    function ensureAudio() {
-      if (!audioCtx) {
+    function unlockAudio() {
+      if (!soundEnabled) return;
+      try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (AudioContextClass) audioCtx = new AudioContextClass();
-      }
-      if (audioCtx && audioCtx.state === "suspended") {
-        audioCtx.resume();
-      }
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        // Короткий пустой буфер для разблокировки звука в iOS/Android WebView
+        if (!audioUnlocked) {
+          const buf = audioCtx.createBuffer(1, 1, 22050);
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(audioCtx.destination);
+          src.start(0);
+          audioUnlocked = true;
+        }
+      } catch (_) {}
     }
 
-    function playPlaceSound() {
+    function vibrate(pattern) {
       if (!soundEnabled) return;
-      ensureAudio();
-      if (!audioCtx) return;
+      try {
+        if (navigator.vibrate) navigator.vibrate(pattern);
+      } catch (_) {}
+    }
 
-      const now = audioCtx.currentTime;
+    function playTone(freq, endFreq, duration, type = "sine", volume = 0.25, delay = 0) {
+      if (!soundEnabled) return;
+      unlockAudio();
+      if (!audioCtx || audioCtx.state !== "running") return;
+
+      const now = audioCtx.currentTime + delay;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(220, now);
-      osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
-      gain.gain.setValueAtTime(0.18, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      }
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.09);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function playNoiseBurst(duration = 0.14, volume = 0.18, delay = 0) {
+      if (!soundEnabled) return;
+      unlockAudio();
+      if (!audioCtx || audioCtx.state !== "running") return;
+
+      const sampleRate = audioCtx.sampleRate;
+      const frameCount = Math.floor(sampleRate * duration);
+      const buffer = audioCtx.createBuffer(1, frameCount, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < frameCount; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / frameCount);
+      }
+
+      const now = audioCtx.currentTime + delay;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(900, now);
+      filter.Q.setValueAtTime(0.9, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(now);
+    }
+
+    function playPlaceSound() {
+      playTone(340, 170, 0.11, "triangle", 0.28, 0);
+      playTone(680, 520, 0.04, "sine", 0.1, 0);
+      vibrate(12);
     }
 
     function playClearSound(linesCount, comboCount) {
-      if (!soundEnabled) return;
-      ensureAudio();
-      if (!audioCtx) return;
-
-      const now = audioCtx.currentTime;
-      const baseFreq = 300 + Math.min(comboCount, 6) * 55;
-
-      for (let i = 0; i < Math.min(linesCount + 1, 4); i++) {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        const start = now + i * 0.045;
-        osc.frequency.setValueAtTime(baseFreq * (1 + i * 0.25), start);
-        osc.frequency.exponentialRampToValueAtTime(baseFreq * (1.5 + i * 0.25), start + 0.16);
-        gain.gain.setValueAtTime(0.14, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.19);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(start);
-        osc.stop(start + 0.2);
+      playNoiseBurst(0.18, 0.24, 0);
+      const base = 360 + Math.min(comboCount, 6) * 65;
+      const count = Math.min(linesCount + 2, 5);
+      for (let i = 0; i < count; i++) {
+        const f = base * (1 + i * 0.22);
+        playTone(f, f * 1.25, 0.18, "triangle", 0.22, i * 0.055);
       }
+      vibrate(comboCount > 1 ? [25, 25, 45] : 30);
     }
 
     function playGameOverSound() {
-      if (!soundEnabled) return;
-      ensureAudio();
-      if (!audioCtx) return;
-
-      const now = audioCtx.currentTime;
-      const notes = [260, 210, 165];
-      notes.forEach((freq, i) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sawtooth";
-        const start = now + i * 0.12;
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.07, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(start);
-        osc.stop(start + 0.26);
-      });
+      playTone(280, 230, 0.16, "sawtooth", 0.14, 0);
+      playTone(220, 180, 0.18, "sawtooth", 0.14, 0.14);
+      playTone(170, 110, 0.32, "sawtooth", 0.16, 0.28);
+      vibrate([60, 40, 80]);
     }
+
+    // Разблокируем звук на любом первом касании/клике по странице
+    ["pointerdown", "touchstart", "click"].forEach(ev => {
+      window.addEventListener(ev, unlockAudio, { passive: true });
+    });
 
     // === Состояние игры ===
     let board = [];
@@ -557,7 +591,7 @@
     }
 
     function startGame() {
-      ensureAudio();
+      unlockAudio();
       cancelActiveDrag();
       board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
       score = 0;
@@ -740,7 +774,6 @@
       });
     }
 
-    // Улучшенный расчёт позиции с плавным «магнитом» под палец
     function getDragOffsetY(piece, isTouch) {
       const { step } = getBoardMetrics();
       const pieceHeight = piece.shape.length * step;
@@ -764,7 +797,6 @@
         return { row, col };
       }
 
-      // Магнит к ближайшему допустимому месту в радиусе 0.95 клетки
       let best = { row, col };
       let minDist = Infinity;
       for (let dr = -1; dr <= 1; dr++) {
@@ -812,7 +844,6 @@
         }
       }
 
-      // Подсветка строк и столбцов, которые полностью закроются
       for (let r = 0; r < BOARD_SIZE; r++) {
         let full = true;
         for (let c = 0; c < BOARD_SIZE; c++) {
@@ -971,7 +1002,6 @@
     }
 
     function checkGameOver() {
-      // Не завершаем игру во время анимации очистки линий
       if (isClearing) return;
       const remaining = tray.filter(Boolean);
       if (remaining.length === 0) return;
@@ -989,7 +1019,7 @@
       gameOverOverlay.classList.remove("hidden");
     }
 
-    // === Перетаскивание (с защитой от pointercancel) ===
+    // === Перетаскивание ===
     function cancelActiveDrag() {
       if (dragFrame) {
         cancelAnimationFrame(dragFrame);
@@ -1025,7 +1055,7 @@
         const piece = tray[idx];
         if (!piece) return;
         e.preventDefault();
-        ensureAudio();
+        unlockAudio();
 
         const { cellSize } = getBoardMetrics();
         const isTouch = e.pointerType === "touch";
@@ -1098,7 +1128,10 @@
       soundEnabled = !soundEnabled;
       localStorage.setItem("block_destroyer_sound", soundEnabled ? "1" : "0");
       updateSoundBtn();
-      if (soundEnabled) playPlaceSound();
+      if (soundEnabled) {
+        unlockAudio();
+        setTimeout(() => playTone(520, 780, 0.12, "triangle", 0.25, 0), 30);
+      }
     });
 
     document.getElementById("startBtn").addEventListener("click", startGame);
