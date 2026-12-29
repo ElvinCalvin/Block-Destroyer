@@ -417,28 +417,85 @@
       [[0, 1], [1, 1], [1, 0]]
     ];
 
-    // === Звуковой движок (Web Audio API + unlock + haptic fallback) ===
+    // === Звуковой движок (Web Audio API + AudioBuffer + unlock) ===
     let audioCtx = null;
-    let audioUnlocked = false;
     let soundEnabled = localStorage.getItem("block_destroyer_sound") !== "0";
+    const sfxBuffers = { place: null, clear: null, gameOver: null, toggle: null };
+
+    function getAudioCtx() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+      }
+      return audioCtx;
+    }
+
+    function createBuffer(duration, fn) {
+      const ctx = getAudioCtx();
+      if (!ctx) return null;
+      const sampleRate = ctx.sampleRate;
+      const length = Math.max(1, Math.floor(duration * sampleRate));
+      const buffer = ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.max(-1, Math.min(1, fn(i / sampleRate, i / length)));
+      }
+      return buffer;
+    }
+
+    function ensureBuffers() {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      if (!sfxBuffers.place) {
+        sfxBuffers.place = createBuffer(0.11, (t, p) => {
+          const env = Math.pow(1 - p, 2.2);
+          const f = 340 - 170 * p;
+          return (Math.sin(2 * Math.PI * f * t) * 0.65 + Math.sin(2 * Math.PI * (680 - 160 * p) * t) * 0.25) * env * 0.55;
+        });
+      }
+      if (!sfxBuffers.clear) {
+        sfxBuffers.clear = createBuffer(0.34, (t, p) => {
+          const noise = (Math.random() * 2 - 1) * Math.pow(1 - p, 3.2) * 0.35;
+          const chord =
+            Math.sin(2 * Math.PI * 440 * t) * Math.exp(-t * 8) * 0.3 +
+            (t > 0.05 ? Math.sin(2 * Math.PI * 554 * (t - 0.05)) * Math.exp(-(t - 0.05) * 7) * 0.28 : 0) +
+            (t > 0.11 ? Math.sin(2 * Math.PI * 659 * (t - 0.11)) * Math.exp(-(t - 0.11) * 6) * 0.28 : 0);
+          return (noise + chord) * 0.65;
+        });
+      }
+      if (!sfxBuffers.gameOver) {
+        sfxBuffers.gameOver = createBuffer(0.62, (t, p) => {
+          const note = t < 0.18 ? 280 : t < 0.36 ? 220 : 165;
+          const env = Math.pow(1 - p, 1.4);
+          const sq = Math.sin(2 * Math.PI * note * t) >= 0 ? 1 : -1;
+          return sq * env * 0.22;
+        });
+      }
+      if (!sfxBuffers.toggle) {
+        sfxBuffers.toggle = createBuffer(0.14, (t, p) => {
+          const f = 520 + 260 * p;
+          return Math.sin(2 * Math.PI * f * t) * (1 - p) * 0.4;
+        });
+      }
+    }
 
     function unlockAudio() {
       if (!soundEnabled) return;
       try {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return;
-        if (!audioCtx) audioCtx = new AudioContextClass();
-        if (audioCtx.state === "suspended") {
-          audioCtx.resume().catch(() => {});
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        ensureBuffers();
+        if (ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
         }
-        if (!audioUnlocked) {
-          const buf = audioCtx.createBuffer(1, 1, 22050);
-          const src = audioCtx.createBufferSource();
-          src.buffer = buf;
-          src.connect(audioCtx.destination);
-          src.start(0);
-          audioUnlocked = true;
-        }
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        gain.gain.value = 0.0001;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.01);
       } catch (_) {}
     }
 
@@ -449,83 +506,42 @@
       } catch (_) {}
     }
 
-    function playTone(freq, endFreq, duration, type = "sine", volume = 0.25, delay = 0) {
+    function playBuffer(name) {
       if (!soundEnabled) return;
-      unlockAudio();
-      if (!audioCtx || audioCtx.state !== "running") return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      ensureBuffers();
+      const buffer = sfxBuffers[name];
+      if (!buffer) return;
 
-      const now = audioCtx.currentTime + delay;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (endFreq) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      const startSource = () => {
+        try {
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch (_) {}
+      };
+
+      if (ctx.state === "suspended") {
+        ctx.resume().then(startSource).catch(() => {});
+      } else {
+        startSource();
       }
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(volume, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + duration + 0.02);
-    }
-
-    function playNoiseBurst(duration = 0.14, volume = 0.18, delay = 0) {
-      if (!soundEnabled) return;
-      unlockAudio();
-      if (!audioCtx || audioCtx.state !== "running") return;
-
-      const sampleRate = audioCtx.sampleRate;
-      const frameCount = Math.floor(sampleRate * duration);
-      const buffer = audioCtx.createBuffer(1, frameCount, sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < frameCount; i++) {
-        data[i] = (Math.random() * 2 - 1) * (1 - i / frameCount);
-      }
-
-      const now = audioCtx.currentTime + delay;
-      const src = audioCtx.createBufferSource();
-      src.buffer = buffer;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.setValueAtTime(900, now);
-      filter.Q.setValueAtTime(0.9, now);
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(volume, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(audioCtx.destination);
-      src.start(now);
     }
 
     function playPlaceSound() {
-      playTone(340, 170, 0.11, "triangle", 0.28, 0);
-      playTone(680, 520, 0.04, "sine", 0.1, 0);
+      playBuffer("place");
       vibrate(12);
     }
 
     function playClearSound(linesCount, comboCount) {
-      playNoiseBurst(0.18, 0.24, 0);
-      const base = 360 + Math.min(comboCount, 6) * 65;
-      const count = Math.min(linesCount + 2, 5);
-      for (let i = 0; i < count; i++) {
-        const f = base * (1 + i * 0.22);
-        playTone(f, f * 1.25, 0.18, "triangle", 0.22, i * 0.055);
-      }
+      playBuffer("clear");
       vibrate(comboCount > 1 ? [25, 25, 45] : 30);
     }
 
     function playGameOverSound() {
-      playTone(280, 230, 0.16, "sawtooth", 0.14, 0);
-      playTone(220, 180, 0.18, "sawtooth", 0.14, 0.14);
-      playTone(170, 110, 0.32, "sawtooth", 0.16, 0.28);
+      playBuffer("gameOver");
       vibrate([60, 40, 80]);
     }
 
@@ -1136,7 +1152,7 @@
       updateSoundBtn();
       if (soundEnabled) {
         unlockAudio();
-        setTimeout(() => playTone(520, 780, 0.12, "triangle", 0.25, 0), 30);
+        playBuffer("toggle");
       }
     });
 
